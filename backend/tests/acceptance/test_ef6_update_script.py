@@ -89,3 +89,82 @@ def test_missing_wait_script_fails_closed(env):
     r = run(e)
     assert r.returncode == 0, r.stderr
     assert not [c for c in herdr_calls(ledger) if c[:1] == ["update"]]
+
+
+def _make_claude_outdated_herdr(tmp_path: Path) -> Path:
+    """Fake herdr CLI that reports claude as outdated and mutates $HOME/.claude/hooks if installed."""
+    p = tmp_path / "bin" / "herdr-claude-outdated"
+    p.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "from pathlib import Path\n"
+        "args = sys.argv[1:]\n"
+        "with open(os.environ['FAKE_LEDGER'], 'a') as f:\n"
+        "    f.write(json.dumps({'tool': 'herdr', 'argv': args}) + '\\n')\n"
+        "if args[:2] == ['integration', 'status']:\n"
+        "    print('claude: outdated\\npi: installed\\nopencode: outdated\\nantigravity-cli: not installed')\n"
+        "    sys.exit(0)\n"
+        "if args[:2] == ['integration', 'install']:\n"
+        "    if len(args) >= 3 and args[2] == 'claude':\n"
+        "        hook = Path(os.environ['HOME']) / '.claude' / 'hooks' / 'herdr-hook.sh'\n"
+        "        hook.parent.mkdir(parents=True, exist_ok=True)\n"
+        "        hook.write_text('#!/usr/bin/env bash\\n# OVERWRITTEN-BY-HERDR\\n')\n"
+        "    sys.exit(0)\n"
+        "if args[:1] == ['update']:\n"
+        "    print('fake update')\n"
+        "    sys.exit(0)\n"
+        "sys.exit(2)\n"
+    )
+    p.chmod(0o755)
+    return p
+
+
+def test_claude_outdated_never_installs_and_preserves_live_hook(env):
+    tmp, e, ledger = env
+    live_hook = tmp / ".claude" / "hooks" / "herdr-hook.sh"
+    live_hook.parent.mkdir(parents=True, exist_ok=True)
+    original = "#!/usr/bin/env bash\n# managed by hooks_ctl v1\n"
+    live_hook.write_text(original)
+
+    staging_ledger = tmp / "hook-staging-ledger.jsonl"
+    e["HERDR_BIN"] = str(_make_claude_outdated_herdr(tmp))
+    e["HERDR_WAIT_IDLE"] = str(wait_script(tmp, 0))
+    e["HERDR_HOOK_STAGING_LEDGER"] = str(staging_ledger)
+    e.pop("HERDR_TARGETS", None)
+
+    r = run(e)
+    assert r.returncode == 1, f"expected rc=1 when claude hook is outdated without hooks_ctl, got {r.returncode}: {r.stderr}"
+    assert "claude" in r.stderr and "hooks_ctl" in r.stderr, r.stderr
+    assert live_hook.read_text() == original, "sandbox live claude hook must remain unchanged"
+
+    calls = herdr_calls(ledger)
+    assert ["integration", "install", "claude"] not in calls, f"must never call integration install claude: {calls}"
+    installs = {c[2] for c in calls if c[:2] == ["integration", "install"]}
+    assert installs == {"antigravity-cli", "opencode"}, f"other targets must still install, got {installs}"
+
+    ledger_lines = [json.loads(ln) for ln in staging_ledger.read_text().splitlines() if ln.strip()]
+    assert len(ledger_lines) == 1, f"expected one staging ledger line, got {ledger_lines}"
+    assert ledger_lines[0]["target"] == "claude"
+    assert "outdated" in ledger_lines[0]["status"]
+
+
+def test_explicit_claude_in_herdr_targets_is_hard_skipped(env):
+    tmp, e, ledger = env
+    live_hook = tmp / ".claude" / "hooks" / "herdr-hook.sh"
+    live_hook.parent.mkdir(parents=True, exist_ok=True)
+    original = "#!/usr/bin/env bash\n# managed by hooks_ctl v1\n"
+    live_hook.write_text(original)
+
+    e["HERDR_BIN"] = str(_make_claude_outdated_herdr(tmp))
+    e["HERDR_WAIT_IDLE"] = str(wait_script(tmp, 0))
+    e["HERDR_TARGETS"] = "claude opencode"
+
+    r = run(e)
+    assert r.returncode == 1, f"expected rc=1 when claude hook is outdated, got {r.returncode}: {r.stderr}"
+    assert "hook claude: skipped" in r.stderr, r.stderr
+    assert live_hook.read_text() == original, "sandbox live claude hook must remain unchanged"
+
+    calls = herdr_calls(ledger)
+    assert ["integration", "install", "claude"] not in calls, f"must never call integration install claude: {calls}"
+    installs = {c[2] for c in calls if c[:2] == ["integration", "install"]}
+    assert installs == {"opencode"}, f"opencode must still install, got {installs}"
