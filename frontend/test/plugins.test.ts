@@ -50,6 +50,11 @@ describe("plugin slot", () => {
     await act(async () => setHealth([ok("a")]));
     expect(seen.state("v")).toBe("off");
   });
+  it("the view on screen fails without a toast: the page has its own bar for that", async () => {
+    function Quiet() { seen = usePlugins([ok("v")], flash as never, {}, "v"); return null; }
+    await act(async () => root.render(h(Quiet)));
+    expect([seen.state("v"), flash.mock.calls.length]).toEqual(["lost", 0]);
+  });
   it("an older server without the field means no plugins", async () => {
     await show({ "./a/index.tsx": async () => ({ default: plugin("a") }) }, undefined);
     expect(host.textContent).toBe("terminal");

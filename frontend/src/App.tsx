@@ -265,11 +265,11 @@ export default function App() {
     } catch (e) { flash(`scroll failed: ${(e as Error).message}`, true); }
   }
 
-  const { pops, views, state, fail } = usePlugins(health?.plugins, flash);
+  const wanted = picked ?? health?.default_view ?? "terminal";
+  const { pops, views, state, fail } = usePlugins(health?.plugins, flash, undefined, wanted);
   const inboxPlugin = pops.find((p) => p.replacesInbox);
   // A view the server no longer lists is simply not there. One that is listed but broken says so,
   // because the person may not know what the terminal behind it is.
-  const wanted = picked ?? health?.default_view ?? "terminal";
   const wantedState = wanted === "terminal" ? "off" : state(wanted);
   const view = views.find((v) => v.id === wanted);
   const covered = !!view || wantedState === "wait";
