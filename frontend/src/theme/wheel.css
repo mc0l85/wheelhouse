@@ -166,6 +166,8 @@ html, body { position: fixed; inset: 0; overscroll-behavior: none; }
   font: 600 12px var(--mono); cursor: pointer; touch-action: manipulation;
 }
 .scroll-chip { color: #04070e; background: var(--cyan); }
+/* On a phone the pane name gives way first, so the buttons after it stay on the screen. */
+.bar:has(.trig-plugin) .trig-ctl { flex: none; }
 .trig-plugin { flex: none; justify-content: center; padding: 0 8px; }
 .pop-plugin { width: min(560px, calc(100vw - 8px)); }
 .trig-zoom { justify-content: center; padding: 0 10px; font-size: 16px; }

@@ -49,7 +49,7 @@ def _check(router) -> None:
             raise Refused(f"only plain HTTP routes are supported: {getattr(r, 'path', r)}")
         for fn in _calls(r.dependant):
             if _is_async(fn):
-                raise Refused(f"{r.path} uses `async def {getattr(fn, '__name__', '?')}`; use a plain `def`")
+                raise Refused(f"{r.path or '/'} uses `async def {getattr(fn, '__name__', '?')}`; use a plain `def`")
 
 
 def load(app: FastAPI, ids: list[str], package: str = __name__) -> list[dict]:
