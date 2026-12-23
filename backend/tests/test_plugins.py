@@ -21,6 +21,9 @@ BAD = {
                          "@router.get('')\ndef r(): return 1\n", "async def d"),
     "async_object": ("from fastapi import APIRouter\nrouter = APIRouter()\nclass C:\n  async def __call__(self): return 1\nrouter.get('')(C())\n", "async def"),
     "websocket": ("from fastapi import APIRouter\nrouter = APIRouter()\n@router.websocket('/w')\nasync def w(ws): pass\n", "plain HTTP"),
+    "nested_async": ("from fastapi import APIRouter\nn = APIRouter()\n@n.get('/n')\nasync def r(): return 1\nrouter = APIRouter()\nrouter.include_router(n)\n", "async def r"),
+    "nested_async_dep": ("from fastapi import APIRouter, Depends\nn = APIRouter()\n@n.get('/n')\ndef r(): return 1\nasync def d(): return 1\n"
+                         "router = APIRouter()\nrouter.include_router(n, dependencies=[Depends(d)])\n", "async def d"),
     "startup": ("from fastapi import APIRouter\nrouter = APIRouter(on_startup=[lambda: None])\n", "startup"),
 }
 
@@ -47,6 +50,13 @@ def test_good_plugin_is_served_with_its_revision(pkg):
     app = FastAPI()
     assert plugins.load(app, ["good", "good"], "plugpkg") == [{"id": "good", "ok": True, "error": None, "rev": "abc123"}]
     assert TestClient(app).get("/api/x/good").json() == {"hi": 1}
+
+
+def test_nested_router_is_served(pkg):
+    pkg("nest", "from fastapi import APIRouter\nn = APIRouter()\n@n.get('/n')\ndef r(): return 7\nrouter = APIRouter()\nrouter.include_router(n)\n")
+    app = FastAPI()
+    assert plugins.load(app, ["nest"], "plugpkg")[0]["ok"]
+    assert TestClient(app).get("/api/x/nest/n").json() == 7
 
 
 @pytest.mark.parametrize("pid", BAD)

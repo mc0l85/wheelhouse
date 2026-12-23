@@ -45,6 +45,13 @@ def _check(router) -> None:
     if router.on_startup or router.on_shutdown:
         raise Refused("startup and shutdown handlers are not supported")
     for r in router.routes:
+        nested = getattr(r, "original_router", None)          # FastAPI >= 0.137 keeps an included router whole
+        if isinstance(nested, APIRouter):
+            _check(nested)
+            for d in getattr(getattr(r, "include_context", None), "dependencies", None) or []:
+                if _is_async(d.dependency):
+                    raise Refused(f"a nested router depends on `async def {getattr(d.dependency, '__name__', '?')}`; use a plain `def`")
+            continue
         if not isinstance(r, APIRoute):
             raise Refused(f"only plain HTTP routes are supported: {getattr(r, 'path', r)}")
         for fn in _calls(r.dependant):
