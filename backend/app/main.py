@@ -15,7 +15,7 @@ from starlette.types import Receive, Scope, Send
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import herdr
+from . import herdr, plugins
 from .config import settings
 from .models import Health
 from .events import hub
@@ -132,11 +132,13 @@ def health() -> Health:
         ps = herdr.panes()
         return Health(ok=True, herdr_bin=os.path.basename(settings.herdr_bin),
                       session=settings.herdr_session, server_running=True,
-                      writes_enabled=settings.enable_writes, pane_count=len(ps))
+                      writes_enabled=settings.enable_writes, pane_count=len(ps),
+                      plugins=_plugins)
     except herdr.HerdrError as e:
         return Health(ok=False, herdr_bin=os.path.basename(settings.herdr_bin),
                       session=settings.herdr_session, server_running=False,
-                      writes_enabled=settings.enable_writes, error=str(e))
+                      writes_enabled=settings.enable_writes, error=str(e),
+                      plugins=_plugins)
 
 
 app.include_router(structure.router)
@@ -148,6 +150,10 @@ app.include_router(upload.router)
 app.include_router(update.router)
 if debug.ENABLED:   # dev-only input trace; off unless HERDRWEB_DEBUG_INPUT=1
     app.include_router(debug.router)
+
+
+# After every core route, so a plugin can never take one over; before the SPA mount, which takes the rest.
+_plugins = plugins.load(app, settings.plugins)
 
 
 @app.websocket("/{path:path}")

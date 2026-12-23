@@ -10,6 +10,9 @@ import { type HerdrEvent, useHerdrEvents } from "./hooks/useHerdrEvents";
 import { copyText, useHerdrTerminal } from "./hooks/useHerdrTerminal";
 import { hardRefresh } from "./hardRefresh";
 import { pasteImage, readClipboard } from "./paste";
+import { Guard } from "./plugins/Guard";
+import type { Plugin, PluginProps } from "./plugins/types";
+import { usePlugins } from "./plugins/usePlugins";
 import type { ConnInfo, ConnState } from "./types/term";
 import { type UpdateInfo, useUpdateCheck } from "./updateCheck";
 
@@ -26,7 +29,10 @@ function loadPin(): boolean {
   try { return localStorage.getItem(PIN_KEY) === "1"; } catch { return false; }
 }
 
-type Pop = null | "panes" | "controls" | "inbox";
+type Pop = null | "panes" | "controls" | "inbox" | `plugin:${string}`;
+// A plugin that replaces the inbox answers to "inbox" itself. So push taps reach it, and if it goes
+// away while open, the built-in inbox is what is left.
+const popOf = (p: Plugin): Exclude<Pop, null> => (p.replacesInbox ? "inbox" : `plugin:${p.id}`);
 interface Toast { msg: string; bad: boolean; }
 
 export default function App() {
@@ -247,6 +253,18 @@ export default function App() {
     } catch (e) { flash(`scroll failed: ${(e as Error).message}`, true); }
   }
 
+  const { plugins, fail } = usePlugins(health?.plugins, flash);
+  const inboxPlugin = plugins.find((p) => p.replacesInbox);
+  const pluginProps: PluginProps = {
+    panes, writes: interactive, hidden, touch: IS_TOUCH, conn, flash, pick, close: () => setOpen(null),
+  };
+  const pluginButtons = (side: Plugin["side"]) => plugins.filter((p) => p.side === side).map((p) => (
+    <button key={p.id} {...noBlur} data-trigger className={`trig trig-plugin ${open === popOf(p) ? "on" : ""}`}
+      title={p.title} aria-label={p.title} onClick={() => toggle(popOf(p))}>
+      <Guard id={p.id} onFail={fail}><p.Badge {...pluginProps} /></Guard>
+    </button>
+  ));
+
   const toggle = (which: Exclude<Pop, null>) => setOpen((o) => (o === which ? null : which));
 
   return (
@@ -260,10 +278,11 @@ export default function App() {
           </span>
           <span className="caret">▾</span>
         </button>
-        {blocked > 0 && (
+        {!inboxPlugin && blocked > 0 && (
           <button {...noBlur} data-trigger className={`badge-btn ${badgePulse ? "pulse" : ""} ${open === "inbox" ? "on" : ""}`}
             title="blocked agents — tap to answer" onClick={() => toggle("inbox")}>⚠ {blocked}</button>
         )}
+        {pluginButtons("left")}
         <span className="bar-grow" />
         <button {...noBlur} className={`trig trig-refresh ${refreshing ? "on spinning" : ""}`}
           title="hard refresh — reload the page and pull the latest Wheelhouse"
@@ -293,6 +312,7 @@ export default function App() {
         {interactive && focused && (
           <button {...noBlur} className="trig trig-zoom" title="zoom / unzoom the focused pane" onClick={zoom}>⤢</button>
         )}
+        {pluginButtons("right")}
         <button {...noBlur} data-trigger className={`trig trig-ctl ${open === "controls" ? "on" : ""}`}
           onClick={() => toggle("controls")}>
           {(!health || !health.server_running) && <span className="sdot s-blocked" />}
@@ -315,7 +335,12 @@ export default function App() {
       )}
 
       {open === "panes" && <PaneSelector tree={tree} onPick={pick} />}
-      {open === "inbox" && <Inbox panes={panes} writes={interactive} onOpen={pick} flash={flash} />}
+      {plugins.filter((p) => open === popOf(p)).map((p) => (
+        <div key={p.id} className={`pop pop-${p.side} pop-plugin`} data-pop>
+          <Guard id={p.id} onFail={fail}><p.Pop {...pluginProps} /></Guard>
+        </div>
+      ))}
+      {open === "inbox" && !inboxPlugin && <Inbox panes={panes} writes={interactive} onOpen={pick} flash={flash} />}
       {open === "controls" && (
         <Controls api={apiRef} health={health} paneCount={panes.length} touch={IS_TOUCH}
           mods={mods} setMods={setMods} pinned={pinned} setPinned={setPinned}

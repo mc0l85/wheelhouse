@@ -1,0 +1,43 @@
+// Loads the plugins this build contains and the server has switched on.
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { PluginHealth } from "../api/types";
+import type { Plugin } from "./types";
+
+type Loader = () => Promise<{ default: Plugin }>;
+const BUILT_IN = import.meta.glob<{ default: Plugin }>("./*/index.tsx");
+
+export function usePlugins(health: PluginHealth[] | undefined, flash: (m: string, bad?: boolean) => void,
+                           built: Record<string, Loader> = BUILT_IN) {
+  const [loaded, setLoaded] = useState<Record<string, Plugin>>({});
+  const [failed, setFailed] = useState<Record<string, string>>({});
+  const asked = useRef(new Set<string>());
+
+  // One toast per plugin and page load; from then on it is treated as absent.
+  const told = useRef(new Set<string>());
+  const fail = useCallback((id: string, why: string) => {
+    setFailed((f) => (id in f ? f : { ...f, [id]: why }));
+    if (told.current.has(id)) return;
+    told.current.add(id);
+    flash(`${id} is not available: ${why}`, true);
+  }, [flash]);
+
+  const ids = (health ?? []).map((h) => `${h.id}:${h.ok ? "" : h.error ?? "failed"}`).join("\n");
+  useEffect(() => {
+    for (const h of health ?? []) {
+      if (!h.ok) { fail(h.id, h.error ?? "failed on the server"); continue; }
+      if (asked.current.has(h.id)) continue;
+      asked.current.add(h.id);
+      const load = built[`./${h.id}/index.tsx`];
+      if (!load) { fail(h.id, "not in this build"); continue; }
+      load().then((m) => {
+        const p = m.default;
+        if (!p?.Badge || !p.Pop || p.id !== h.id) throw new Error("not a plugin");
+        setLoaded((l) => ({ ...l, [h.id]: p }));
+      }).catch((e: Error) => fail(h.id, e.message || "did not load"));
+    }
+  }, [ids]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The server's list decides on every health poll, so switching one off reaches pages that are already open.
+  const plugins = (health ?? []).filter((h) => h.ok && loaded[h.id] && !(h.id in failed)).map((h) => loaded[h.id]);
+  return { plugins, fail };
+}

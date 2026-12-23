@@ -51,3 +51,4 @@ class Health(BaseModel):
     writes_enabled: bool
     pane_count: int | None = None
     error: str | None = None
+    plugins: list[dict] = []               # [{id, ok, error, rev}], see app/plugins

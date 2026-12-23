@@ -64,6 +64,9 @@ class Settings:
     update_check: bool = os.environ.get("HERDRWEB_UPDATE_CHECK", "1") != "0"
     update_repo: str = os.environ.get("HERDRWEB_UPDATE_REPO", "mc0l85/wheelhouse")
     update_branch: str = os.environ.get("HERDRWEB_UPDATE_BRANCH", "main")
+    # Plugins to switch on, by folder name in app/plugins and frontend/src/plugins (docs/PLUGINS.md).
+    # Empty = none, and nothing about the app changes.
+    plugins: list[str] = field(default_factory=lambda: _csv("HERDRWEB_PLUGINS", ""))
     # Built SPA (vite build output). Served as static when present.
     static_dir: str = os.environ.get(
         "HERDRWEB_STATIC", os.path.join(os.path.dirname(__file__), "..", "static"))

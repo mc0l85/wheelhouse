@@ -46,7 +46,7 @@ close after accept.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/health` | `{ok, server_running, session, pane_count, writes_enabled, …}` |
+| GET | `/api/health` | `{ok, server_running, session, pane_count, writes_enabled, plugins, …}` |
 | GET | `/api/tree` | workspace → tab → pane tree in herdr's order; blocked panes carry `blocked_since` |
 | GET | `/api/panes`, `/api/panes/{id}` | panes |
 | GET | `/api/agents`, `/api/tabs`, `/api/worktrees`, `/api/workspaces` | herdr lists |

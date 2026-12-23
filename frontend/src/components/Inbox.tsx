@@ -14,13 +14,13 @@ const KEYS: [string, string[]][] = [
   ["y", ["y"]], ["n", ["n"]], ["Esc", ["esc"]], ["↑", ["Up"]], ["↓", ["Down"]],
 ];
 
-function ago(since?: number): string {
+export function ago(since?: number): string {
   if (!since) return "";
   const s = Math.max(0, Math.round(Date.now() / 1000 - since));
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h${Math.floor((s % 3600) / 60)}m`;
 }
 
-function Item({ p, writes, onOpen, flash }: {
+export function BlockedItem({ p, writes, onOpen, flash }: {
   p: Pane; writes: boolean; onOpen: (p: Pane) => void; flash: (m: string, bad?: boolean) => void;
 }) {
   const [tail, setTail] = useState("…");
@@ -92,7 +92,7 @@ export function Inbox({ panes, writes, onOpen, flash }: {
     <div className="pop pop-left pop-inbox" data-pop>
       <div className="pop-h warn">Blocked agents ({blocked.length})</div>
       {blocked.length === 0 && <div className="pop-hint">Nothing is blocked. ✓</div>}
-      {blocked.map((p) => <Item key={p.pane_id} p={p} writes={writes} onOpen={onOpen} flash={flash} />)}
+      {blocked.map((p) => <BlockedItem key={p.pane_id} p={p} writes={writes} onOpen={onOpen} flash={flash} />)}
     </div>
   );
 }

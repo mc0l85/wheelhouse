@@ -49,7 +49,10 @@ export interface Health {
   writes_enabled: boolean;
   pane_count?: number;
   error?: string;
+  plugins?: PluginHealth[];     // absent on an older server
 }
+
+export interface PluginHealth { id: string; ok: boolean; error?: string | null; rev?: string | null; }
 
 // session.json shape (workspace tree) — only the fields the UI reads.
 export interface SessionPane { cwd?: string; agent_session?: AgentSession; }
