@@ -133,12 +133,12 @@ def health() -> Health:
         return Health(ok=True, herdr_bin=os.path.basename(settings.herdr_bin),
                       session=settings.herdr_session, server_running=True,
                       writes_enabled=settings.enable_writes, pane_count=len(ps),
-                      plugins=_plugins)
+                      default_view=settings.default_view, plugins=_plugins)
     except herdr.HerdrError as e:
         return Health(ok=False, herdr_bin=os.path.basename(settings.herdr_bin),
                       session=settings.herdr_session, server_running=False,
                       writes_enabled=settings.enable_writes, error=str(e),
-                      plugins=_plugins)
+                      default_view=settings.default_view, plugins=_plugins)
 
 
 app.include_router(structure.router)

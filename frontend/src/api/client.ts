@@ -2,7 +2,7 @@
 // The live terminal and event stream are WebSockets, in hooks/.
 import type { Health, Layout, Pane, SessionTree, Tree } from "./types";
 
-async function j<T>(path: string, init?: RequestInit): Promise<T> {
+export async function j<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
     headers: {

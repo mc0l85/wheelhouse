@@ -17,7 +17,10 @@ import "./theme/wheel.css";
 // Suppress the browser's native right-click menu app-wide. The "tabs" are drawn
 // by the herdr TUI inside xterm.js, so a right-click there would otherwise pop
 // the browser context menu (IE/Edge styling) on top of herdr's own chrome.
-window.addEventListener("contextmenu", (e) => e.preventDefault());
+// Anything inside [data-native-menu] keeps it: copy, open link in new tab, spelling fixes.
+window.addEventListener("contextmenu", (e) => {
+  if (!(e.target instanceof Element && e.target.closest("[data-native-menu]"))) e.preventDefault();
+});
 
 registerServiceWorker();
 watchForUpdates();

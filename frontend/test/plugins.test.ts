@@ -4,20 +4,22 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginHealth } from "../src/api/types";
 import { Guard } from "../src/plugins/Guard";
-import type { Plugin } from "../src/plugins/types";
+import type { Plugin, PopPlugin, ViewPlugin } from "../src/plugins/types";
 import { usePlugins } from "../src/plugins/usePlugins";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const plugin = (id: string, Badge = () => h("b", null, id)): Plugin =>
-  ({ id, title: id, side: "left", Badge: Badge as Plugin["Badge"], Pop: (() => null) as Plugin["Pop"] });
+  ({ id, title: id, side: "left", Badge: Badge as PopPlugin["Badge"], Pop: (() => null) as PopPlugin["Pop"] });
+const viewer: ViewPlugin = { id: "v", title: "v", label: "V", View: () => h("u", null, "view") };
 const ok = (id: string): PluginHealth => ({ id, ok: true });
-let root: Root, host: HTMLElement, flash: ReturnType<typeof vi.fn>, setHealth: (p?: PluginHealth[]) => void;
+let root: Root, host: HTMLElement, flash: ReturnType<typeof vi.fn>, setHealth: (p?: PluginHealth[]) => void, seen: ReturnType<typeof usePlugins>;
 
 function Probe({ built }: { built: Record<string, () => Promise<{ default: Plugin }>> }) {
   const [health, set] = useState<PluginHealth[] | undefined>(undefined);
   setHealth = set;
-  const { plugins, fail } = usePlugins(health, flash as never, built);
-  return h("div", null, h("i", null, "terminal"), plugins.map((p) => h(Guard, { key: p.id, id: p.id, onFail: fail, children: h(p.Badge, {} as never) })));
+  seen = usePlugins(health, flash as never, built);
+  const { pops, fail } = seen;
+  return h("div", null, h("i", null, "terminal"), pops.map((p) => h(Guard, { key: p.id, id: p.id, onFail: fail, children: h(p.Badge, {} as never) })));
 }
 const show = async (built: Record<string, () => Promise<{ default: Plugin }>>, health?: PluginHealth[]) => {
   await act(async () => root.render(h(Probe, { built })));
@@ -35,6 +37,18 @@ describe("plugin slot", () => {
     await act(async () => setHealth([]));
     expect(host.textContent).toBe("terminal");
     expect(flash).not.toHaveBeenCalled();
+  });
+  it("a view is kept apart from pop-ups, and its state says why it is not there", async () => {
+    let arrive: (m: { default: Plugin }) => void = () => {};
+    const built = { "./v/index.tsx": () => new Promise<{ default: Plugin }>((ok_) => { arrive = ok_; }), "./a/index.tsx": async () => ({ default: plugin("a") }) };
+    await show(built, [ok("v"), ok("a")]);
+    expect([seen.state("v"), seen.views.length, seen.pops.length]).toEqual(["wait", 0, 1]);
+    await act(async () => arrive({ default: viewer }));
+    expect([seen.state("v"), seen.views[0].id, seen.pops.length]).toEqual(["ok", "v", 1]);
+    await act(async () => seen.fail("v", "it crashed"));
+    expect([seen.state("v"), seen.views.length]).toEqual(["lost", 0]);
+    await act(async () => setHealth([ok("a")]));
+    expect(seen.state("v")).toBe("off");
   });
   it("an older server without the field means no plugins", async () => {
     await show({ "./a/index.tsx": async () => ({ default: plugin("a") }) }, undefined);

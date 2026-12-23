@@ -1,8 +1,9 @@
 // Loads the plugins this build contains and the server has switched on.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PluginHealth } from "../api/types";
-import type { Plugin } from "./types";
+import type { Plugin, PopPlugin, ViewPlugin } from "./types";
 
+const LOAD_MS = 20000;
 type Loader = () => Promise<{ default: Plugin }>;
 const BUILT_IN = import.meta.glob<{ default: Plugin }>("./*/index.tsx");
 
@@ -29,9 +30,10 @@ export function usePlugins(health: PluginHealth[] | undefined, flash: (m: string
       asked.current.add(h.id);
       const load = built[`./${h.id}/index.tsx`];
       if (!load) { fail(h.id, "not in this build"); continue; }
-      load().then((m) => {
+      const slow = new Promise<never>((_, no) => setTimeout(() => no(new Error("took too long to load")), LOAD_MS));
+      Promise.race([load(), slow]).then((m) => {
         const p = m.default;
-        if (!p?.Badge || !p.Pop || p.id !== h.id) throw new Error("not a plugin");
+        if (!p || p.id !== h.id || !(p.View || (p.Badge && p.Pop))) throw new Error("not a plugin");
         setLoaded((l) => ({ ...l, [h.id]: p }));
       }).catch((e: Error) => fail(h.id, e.message || "did not load"));
     }
@@ -39,5 +41,10 @@ export function usePlugins(health: PluginHealth[] | undefined, flash: (m: string
 
   // The server's list decides on every health poll, so switching one off reaches pages that are already open.
   const plugins = (health ?? []).filter((h) => h.ok && loaded[h.id] && !(h.id in failed)).map((h) => loaded[h.id]);
-  return { plugins, fail };
+  const views = plugins.filter((p): p is ViewPlugin => !!p.View);
+  const pops = plugins.filter((p): p is PopPlugin => !p.View);
+  /** "off" = the server does not list it, "wait" = still loading, "lost" = it failed. */
+  const state = (id: string): "ok" | "off" | "wait" | "lost" =>
+    !(health ?? []).some((h) => h.id === id) ? "off" : id in failed ? "lost" : id in loaded ? "ok" : "wait";
+  return { pops, views, state, fail };
 }

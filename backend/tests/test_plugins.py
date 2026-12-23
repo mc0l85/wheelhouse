@@ -76,3 +76,18 @@ def test_plugin_writes_pass_the_same_origin_gate(pkg):
     """/api/x/* sits under /api on purpose: that is the prefix the cross-site guard covers."""
     r = TestClient(main.app).post("/api/x/anything", headers={"host": "localhost", "origin": "https://evil.example"})
     assert r.status_code == 403
+
+
+def test_default_view_is_passed_on(override_settings):
+    c = TestClient(main.app, base_url="http://localhost")
+    assert c.get("/api/health").json()["default_view"] == "terminal"
+    override_settings(default_view="chat")
+    assert c.get("/api/health").json()["default_view"] == "chat"
+
+
+def test_plugin_helpers_respect_read_only(override_settings):
+    from app import herdr
+    with pytest.raises(herdr.WritesDisabled):
+        herdr.need_writes()
+    override_settings(enable_writes=True)
+    herdr.need_writes()

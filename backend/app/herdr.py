@@ -222,6 +222,17 @@ def _socket_request(method: str, params: dict) -> Any:
     return env.get("result")
 
 
+def socket_request(method: str, params: dict) -> Any:
+    """For plugins: any herdr socket verb. It does not check the writes setting, so a caller that changes something must
+    call need_writes() first."""
+    return _socket_request(method, params)
+
+
+def need_writes() -> None:
+    if not settings.enable_writes:
+        raise WritesDisabled("herdr-web is in read-only mode (set HERDRWEB_ENABLE_WRITES=1 to allow)")
+
+
 def probe(timeout: float) -> str:
     """Bounded probe of herdr's control socket. "ok": something answered with a newline-terminated
     JSON reply (a result or an error both count). "down": no socket file / connect refused / bad

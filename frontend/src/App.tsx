@@ -11,7 +11,7 @@ import { copyText, useHerdrTerminal } from "./hooks/useHerdrTerminal";
 import { hardRefresh } from "./hardRefresh";
 import { pasteImage, readClipboard } from "./paste";
 import { Guard } from "./plugins/Guard";
-import type { Plugin, PluginProps } from "./plugins/types";
+import type { PluginProps, PopPlugin } from "./plugins/types";
 import { usePlugins } from "./plugins/usePlugins";
 import type { ConnInfo, ConnState } from "./types/term";
 import { type UpdateInfo, useUpdateCheck } from "./updateCheck";
@@ -29,10 +29,16 @@ function loadPin(): boolean {
   try { return localStorage.getItem(PIN_KEY) === "1"; } catch { return false; }
 }
 
+// Terminal or a plugin's full-screen view: this browser's own choice, else the server's default.
+const VIEW_KEY = "wheelhouse.view";
+function loadView(): string | null {
+  try { return localStorage.getItem(VIEW_KEY); } catch { return null; }
+}
+
 type Pop = null | "panes" | "controls" | "inbox" | `plugin:${string}`;
 // A plugin that replaces the inbox answers to "inbox" itself. So push taps reach it, and if it goes
 // away while open, the built-in inbox is what is left.
-const popOf = (p: Plugin): Exclude<Pop, null> => (p.replacesInbox ? "inbox" : `plugin:${p.id}`);
+const popOf = (p: PopPlugin): Exclude<Pop, null> => (p.replacesInbox ? "inbox" : `plugin:${p.id}`);
 interface Toast { msg: string; bad: boolean; }
 
 export default function App() {
@@ -47,6 +53,12 @@ export default function App() {
   const [scroll, setScroll] = useState<Record<string, PaneScroll>>({});
   const [badgePulse, setBadgePulse] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [picked, setPicked] = useState<string | null>(loadView);
+  const setView = (v: string) => {
+    setPicked(v);
+    setOpen(null);
+    try { localStorage.setItem(VIEW_KEY, v); } catch { /* private mode */ }
+  };
   const toastTimer = useRef(0);
 
   const flash = useCallback((msg: string, bad = false) => {
@@ -253,12 +265,26 @@ export default function App() {
     } catch (e) { flash(`scroll failed: ${(e as Error).message}`, true); }
   }
 
-  const { plugins, fail } = usePlugins(health?.plugins, flash);
-  const inboxPlugin = plugins.find((p) => p.replacesInbox);
+  const { pops, views, state, fail } = usePlugins(health?.plugins, flash);
+  const inboxPlugin = pops.find((p) => p.replacesInbox);
+  // A view the server no longer lists is simply not there. One that is listed but broken says so,
+  // because the person may not know what the terminal behind it is.
+  const wanted = picked ?? health?.default_view ?? "terminal";
+  const wantedState = wanted === "terminal" ? "off" : state(wanted);
+  const view = views.find((v) => v.id === wanted);
+  const covered = !!view || wantedState === "wait";
+  // Under a view the terminal stays connected and sized, but can't take keys or focus.
+  const stageRef = useRef<HTMLElement>(null);
+  const wasCovered = useRef(false);
+  useEffect(() => {
+    stageRef.current?.toggleAttribute("inert", covered);
+    if (wasCovered.current && !covered && !IS_TOUCH) apiRef.current?.focus();
+    wasCovered.current = covered;
+  }, [covered]);   // eslint-disable-line react-hooks/exhaustive-deps
   const pluginProps: PluginProps = {
     panes, writes: interactive, hidden, touch: IS_TOUCH, conn, flash, pick, close: () => setOpen(null),
   };
-  const pluginButtons = (side: Plugin["side"]) => plugins.filter((p) => p.side === side).map((p) => (
+  const pluginButtons = (side: PopPlugin["side"]) => pops.filter((p) => p.side === side).map((p) => (
     <button key={p.id} {...noBlur} data-trigger className={`trig trig-plugin ${open === popOf(p) ? "on" : ""}`}
       title={p.title} aria-label={p.title} onClick={() => toggle(popOf(p))}>
       <Guard id={p.id} onFail={fail}><p.Badge {...pluginProps} /></Guard>
@@ -308,11 +334,14 @@ export default function App() {
             }}>{[mods.ctrl !== "off" && "Ctrl", mods.alt !== "off" && "Alt"].filter(Boolean).join("+")}
             {" "}{mods.ctrl === "locked" || mods.alt === "locked" ? "locked" : "armed"}</button>
         )}
-        {interactive && <Mic flash={flash} />}
+        {interactive && !covered && <Mic flash={flash} />}
         {interactive && focused && (
           <button {...noBlur} className="trig trig-zoom" title="zoom / unzoom the focused pane" onClick={zoom}>⤢</button>
         )}
         {pluginButtons("right")}
+        {views.map((v) => (
+          <button key={v.id} {...noBlur} className="trig trig-plugin" title={v.title} onClick={() => setView(v.id)}>{v.label}</button>
+        ))}
         <button {...noBlur} data-trigger className={`trig trig-ctl ${open === "controls" ? "on" : ""}`}
           onClick={() => toggle("controls")}>
           {(!health || !health.server_running) && <span className="sdot s-blocked" />}
@@ -321,7 +350,7 @@ export default function App() {
         </button>
       </header>
 
-      <main className="stage">
+      <main className="stage" ref={stageRef}>
         <div ref={hostRef} className="terminal-host" />
       </main>
 
@@ -335,7 +364,7 @@ export default function App() {
       )}
 
       {open === "panes" && <PaneSelector tree={tree} onPick={pick} />}
-      {plugins.filter((p) => open === popOf(p)).map((p) => (
+      {pops.filter((p) => open === popOf(p)).map((p) => (
         <div key={p.id} className={`pop pop-${p.side} pop-plugin`} data-pop>
           <Guard id={p.id} onFail={fail}><p.Pop {...pluginProps} /></Guard>
         </div>
@@ -345,6 +374,19 @@ export default function App() {
         <Controls api={apiRef} health={health} paneCount={panes.length} touch={IS_TOUCH}
           mods={mods} setMods={setMods} pinned={pinned} setPinned={setPinned}
           onCopy={copyPane} onPaste={paste} onImage={onPasteImage} flash={flash} update={update} />
+      )}
+      {view && (
+        <Guard id={view.id} onFail={fail}>
+          <view.View {...pluginProps} onTerminal={() => setView("terminal")} mic={interactive ? <Mic flash={flash} /> : null} />
+        </Guard>
+      )}
+      {wantedState === "wait" && <div className="view-wait" />}
+      {wantedState === "lost" && (
+        <div className="view-lost" role="alert">
+          <span>The {wanted} view hit a problem. Your work is safe.</span>
+          <button className="kb" onClick={() => location.reload()}>Try again</button>
+          <button className="kb" onClick={() => setView("terminal")}>Use the terminal</button>
+        </div>
       )}
       {toast && <div className={`toast ${toast.bad ? "bad" : ""}`}>{toast.msg}</div>}
     </div>

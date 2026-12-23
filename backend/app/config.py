@@ -67,6 +67,8 @@ class Settings:
     # Plugins to switch on, by folder name in app/plugins and frontend/src/plugins (docs/PLUGINS.md).
     # Empty = none, and nothing about the app changes.
     plugins: list[str] = field(default_factory=lambda: _csv("HERDRWEB_PLUGINS", ""))
+    # What a browser shows until someone picks for themselves: "terminal", or the id of a plugin with a full-screen view.
+    default_view: str = os.environ.get("HERDRWEB_DEFAULT_VIEW", "").strip().lower() or "terminal"
     # Built SPA (vite build output). Served as static when present.
     static_dir: str = os.environ.get(
         "HERDRWEB_STATIC", os.path.join(os.path.dirname(__file__), "..", "static"))

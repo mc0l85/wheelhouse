@@ -1,5 +1,5 @@
 // What a plugin is. See docs/PLUGINS.md.
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { Pane } from "../api/types";
 
 export interface PluginProps {
@@ -13,11 +13,28 @@ export interface PluginProps {
   close: () => void;                                 // close the pop-up
 }
 
-export interface Plugin {
-  id: string;                                        // = its folder name
-  title: string;                                     // the button's tooltip
-  side: "left" | "right";                            // which end of the top bar
-  Badge: ComponentType<PluginProps>;                 // what the button shows; the core owns the button
-  Pop: ComponentType<PluginProps>;                   // what the pop-up shows; the core owns the frame
-  replacesInbox?: boolean;                           // stands in for the blocked-agents inbox while it works
+export interface ViewProps extends PluginProps {
+  onTerminal: () => void;                            // back to the terminal
+  mic: ReactNode;                                    // the dictation button, or null when read-only
 }
+
+interface Base { id: string; title: string; }        // id = its folder name; title = tooltip and messages
+
+/** A button in the top bar and a pop-up under it. The core owns the button and the frame. */
+export interface PopPlugin extends Base {
+  side: "left" | "right";
+  Badge: ComponentType<PluginProps>;
+  Pop: ComponentType<PluginProps>;
+  replacesInbox?: boolean;                           // stands in for the blocked-agents inbox while it works
+  View?: undefined;
+}
+
+/** A full-screen view over the terminal, which stays connected underneath but takes no keys. */
+export interface ViewPlugin extends Base {
+  label: string;                                     // the top-bar button that opens it
+  View: ComponentType<ViewProps>;
+  Badge?: undefined;
+  Pop?: undefined;
+}
+
+export type Plugin = PopPlugin | ViewPlugin;

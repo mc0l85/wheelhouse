@@ -49,6 +49,7 @@ export interface Health {
   writes_enabled: boolean;
   pane_count?: number;
   error?: string;
+  default_view?: string;        // "terminal" or a plugin id
   plugins?: PluginHealth[];     // absent on an older server
 }
 
