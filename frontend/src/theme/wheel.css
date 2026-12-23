@@ -176,6 +176,7 @@ html, body { position: fixed; inset: 0; overscroll-behavior: none; }
   padding: 10px 14px; font: 500 14px/1.4 var(--font); color: #04070e; background: var(--amber);
 }
 .view-lost span { flex: 1 1 220px; }
+.view-lost .kb { color: #04070e; background: rgba(255, 255, 255, .55); border-color: rgba(4, 7, 14, .45); }
 .pop-plugin { width: min(560px, calc(100vw - 8px)); }
 .trig-zoom { justify-content: center; padding: 0 10px; font-size: 16px; }
 .trig-refresh { justify-content: center; padding: 0 12px; font-size: 18px; }
